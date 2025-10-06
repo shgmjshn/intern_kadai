@@ -1,0 +1,13 @@
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Rust
+backend/target/
+
+# Env & misc
+**/.env
+.env
+*.log
+/tmp/
+.DS_Store
