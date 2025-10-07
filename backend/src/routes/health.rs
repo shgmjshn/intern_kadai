@@ -1,9 +1,8 @@
 use axum::{routing::get, Router};
 
-pub fn routes<S>() -> Router<S>
-where
-    S: Clone + Send + Sync + 'static,
-{
+use crate::AppState;
+
+pub fn routes() -> Router<AppState> {
     Router::new().route("/health", get(|| async { "ok" }))
 }
 

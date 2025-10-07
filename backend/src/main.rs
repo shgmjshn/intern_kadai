@@ -1,11 +1,16 @@
-use axum::Router;
+use axum::{http::{header, Method}, Router};
+use tower_http::cors:: CorsLayer;
 use tower_sessions::SessionManagerLayer;
 use tower_sessions_sqlx_store::PostgresStore;
 use sqlx::PgPool;
-use axum::routing::IntoMakeService;
 
 mod db;
 mod routes;
+
+#[derive(Clone)]
+struct AppState {
+    db: PgPool,
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -19,20 +24,32 @@ async fn main() -> anyhow::Result<()> {
 
     let pool: PgPool = db::create_pool(&database_url).await?;
 
+    let app_state = AppState { db: pool.clone() };
+
     // セッション（PostgreSQL ストア）
     let session_store = PostgresStore::new(pool.clone());
     let session_layer = SessionManagerLayer::new(session_store);
 
     // ルーティング
     let app = Router::new()
-        .with_state(pool.clone())
         .merge(routes::health::routes())
-        .merge(routes::auth::routes(pool.clone()))
-        .layer(session_layer);
+        .merge(routes::auth::routes())
+        .merge(routes::student_entries::routes())
+        .merge(routes::teacher::routes())
+        .merge(routes::admin::routes())
+        .layer(session_layer)
+        .with_state(app_state);
 
     let addr = std::net::SocketAddr::from(([0, 0, 0, 0], 3000));
     tracing::info!("listening on {}", addr);
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app.into_make_service()).await?;
+    // CORS: フロントの開発サーバからのCookie送信を許可
+    let cors = CorsLayer::new()
+        .allow_origin(["http://localhost:5173".parse().unwrap()])
+        .allow_credentials(true)
+        .allow_headers([header::CONTENT_TYPE])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::OPTIONS]);
+    let app = app.layer(cors);
+    axum::serve(listener, app).await?;
     Ok(())
 }
