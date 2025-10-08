@@ -45,7 +45,10 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     // CORS: フロントの開発サーバからのCookie送信を許可
     let cors = CorsLayer::new()
-        .allow_origin(["http://localhost:5173".parse().unwrap()])
+        .allow_origin([
+            "http://localhost:5173".parse().unwrap(),
+            "http://127.0.0.1:5173".parse().unwrap(),
+        ])
         .allow_credentials(true)
         .allow_headers([header::CONTENT_TYPE])
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::OPTIONS]);

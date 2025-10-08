@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import './App.css'
 
 type Me = {
@@ -22,6 +23,8 @@ function App() {
   const [health, setHealth] = useState('')
   const [mental, setMental] = useState('')
   const [reflection, setReflection] = useState('')
+  // demo view switcher (表示ロールを手動切替)
+  const [viewAsRole, setViewAsRole] = useState<Me['role'] | ''>('')
   // teacher
   const [tStatus, setTStatus] = useState<null | { date: string; total_students: number; submitted: number; not_submitted: number; students: Array<{ id: number; username: string; submitted: boolean; is_read: boolean }> }>(null)
   const [tEntries, setTEntries] = useState<Array<{ id: number; user_id: number; entry_date: string; is_read: boolean }>>([])
@@ -29,6 +32,9 @@ function App() {
   // admin
   const [users, setUsers] = useState<Array<{ id: number; username: string; role: string; grade?: number | null; class_number?: number | null }>>([])
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'student', grade: '', class_number: '' })
+
+  // 表示ロール（デモ切替を優先）。me が null のときは undefined になる
+  const effectiveRole: '' | 'student' | 'teacher' | 'admin' | undefined = (viewAsRole || me?.role)
 
   useEffect(() => {
     void fetch(`${API_BASE}/api/auth/me`, { credentials: 'include' })
@@ -38,13 +44,13 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (me?.role === 'student') {
+    if (effectiveRole === 'student') {
       void fetch(`${API_BASE}/api/entries`, { credentials: 'include' })
         .then(async (r) => (r.ok ? r.json() : []))
         .then(setEntries)
         .catch(() => setEntries([]))
     }
-    if (me?.role === 'teacher') {
+    if (effectiveRole === 'teacher') {
       void fetch(`${API_BASE}/api/teacher/submission-status`, { credentials: 'include' })
         .then(async (r) => (r.ok ? r.json() : null))
         .then(setTStatus)
@@ -58,13 +64,13 @@ function App() {
         .then(setTWeekly)
         .catch(() => setTWeekly([]))
     }
-    if (me?.role === 'admin') {
+    if (effectiveRole === 'admin') {
       void fetch(`${API_BASE}/api/admin/users`, { credentials: 'include' })
         .then(async (r) => (r.ok ? r.json() : []))
         .then(setUsers)
         .catch(() => setUsers([]))
     }
-  }, [me])
+  }, [effectiveRole])
 
   const login = async () => {
     setLoading(true)
@@ -115,11 +121,29 @@ function App() {
   return (
     <div style={{ maxWidth: 960, margin: '24px auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3>ようこそ, {me.username} ({me.role})</h3>
+        <h3>ようこそ, {me.username} ({effectiveRole})</h3>
         <button onClick={logout}>ログアウト</button>
       </div>
 
-      {me.role === 'student' && (
+      {/* デモ閲覧用ロール切替（表示のみ。API権限はサーバ側デモモードで対応）*/}
+      <div style={{ margin: '8px 0' }}>
+        <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          表示ロール
+          <select
+            value={viewAsRole}
+            onChange={(e: ChangeEvent<HTMLSelectElement>) =>
+              setViewAsRole(e.target.value as '' | 'student' | 'teacher' | 'admin')
+            }
+          >
+            <option value=''>auto</option>
+            <option value='student'>student</option>
+            <option value='teacher'>teacher</option>
+            <option value='admin'>admin</option>
+          </select>
+        </label>
+      </div>
+
+      {effectiveRole === 'student' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
             <h4>生徒: 今日の提出</h4>
@@ -196,7 +220,7 @@ function App() {
           </div>
         </div>
       )}
-      {me.role === 'teacher' && (
+      {effectiveRole === 'teacher' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
             <h4>担任: 当日の提出状況</h4>
@@ -305,7 +329,7 @@ function App() {
           </div>
         </div>
       )}
-      {me.role === 'admin' && (
+      {effectiveRole === 'admin' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
             <h4>管理者: ユーザー作成</h4>

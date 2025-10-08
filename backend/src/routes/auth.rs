@@ -12,7 +12,7 @@ pub struct LoginRequest {
 
 #[derive(Serialize)]
 pub struct MeResponse {
-    pub id: i64,
+    pub id: i32,
     pub username: String,
     pub role: String,
     pub grade: Option<i32>,
@@ -42,17 +42,21 @@ async fn login(State(state): State<AppState>, session: Session, Json(req): Json<
 
     let Some(row) = row else { return Err(StatusCode::UNAUTHORIZED); };
     let password_hash: String = row.try_get("password_hash").unwrap();
-    let ok = verify(&req.password, &password_hash).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // bcryptのパース失敗も認証失敗として扱う（500にしない）
+    let ok = match verify(&req.password, &password_hash) {
+        Ok(b) => b,
+        Err(_) => false,
+    };
     if !ok { return Err(StatusCode::UNAUTHORIZED); }
 
-    let id: i64 = row.try_get("id").unwrap();
+    let id: i32 = row.try_get("id").unwrap();
     let username: String = row.try_get("username").unwrap();
     let role: String = row.try_get("role").unwrap();
     let grade: Option<i32> = row.try_get("grade").unwrap();
     let class_number: Option<i32> = row.try_get("class_number").unwrap();
 
-    session.insert("user_id", id).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    session.insert("role", role.clone()).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let _ = session.insert("user_id", id).await;
+    let _ = session.insert("role", role.clone()).await;
 
     Ok(Json(MeResponse { id, username, role, grade, class_number }))
 }
@@ -65,20 +69,20 @@ async fn logout(session: Session) -> StatusCode {
 
 async fn me(session: Session, State(state): State<AppState>) -> Result<Json<MeResponse>, StatusCode> {
     let auth_disabled = std::env::var("AUTH_DISABLED").ok().as_deref() == Some("true");
-    let id_opt = session.get::<i64>("user_id").await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let id_opt = session.get::<i32>("user_id").await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let id = match (id_opt, auth_disabled) {
         (Some(id), _) => id,
         (None, true) => {
             // デモ用: 既存ユーザーの先頭を返す（なければ簡易に作成）
             if let Some(row) = sqlx::query("SELECT id FROM users ORDER BY id LIMIT 1")
                 .fetch_optional(&state.db).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? {
-                row.try_get::<i64, _>("id").unwrap()
+                row.try_get::<i32, _>("id").unwrap()
             } else {
                 let hash = bcrypt::hash("pass1234", bcrypt::DEFAULT_COST).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
                 let row = sqlx::query("INSERT INTO users (username, password_hash, role, grade, class_number) VALUES ('demo_student', $1, 'student', 1, 1) RETURNING id")
                     .bind(hash)
                     .fetch_one(&state.db).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-                row.try_get::<i64, _>("id").unwrap()
+                row.try_get::<i32, _>("id").unwrap()
             }
         }
         (None, false) => return Err(StatusCode::UNAUTHORIZED),
