@@ -1,6 +1,7 @@
 use axum::{http::{header, Method}, Router};
 use tower_http::cors:: CorsLayer;
 use tower_sessions::SessionManagerLayer;
+use tower_sessions::cookie::SameSite;
 use tower_sessions_sqlx_store::PostgresStore;
 use sqlx::PgPool;
 
@@ -28,7 +29,12 @@ async fn main() -> anyhow::Result<()> {
 
     // セッション（PostgreSQL ストア）
     let session_store = PostgresStore::new(pool.clone());
-    let session_layer = SessionManagerLayer::new(session_store);
+    // 必要なテーブル/スキーマを作成（tower_sessions.session など）
+    session_store.migrate().await?;
+    // 開発用: クロスオリジンでCookieを送るため SameSite=None、HTTPでも扱えるよう Secure=false
+    let session_layer = SessionManagerLayer::new(session_store)
+        .with_same_site(SameSite::Lax)
+        .with_secure(false);
 
     // ルーティング
     let app = Router::new()

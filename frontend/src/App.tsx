@@ -10,7 +10,8 @@ type Me = {
   class_number?: number | null
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:3000'
+// 開発では同一オリジン固定（環境変数の影響を避ける）
+const API_BASE = ''
 
 function App() {
   const [me, setMe] = useState<Me | null>(null)
