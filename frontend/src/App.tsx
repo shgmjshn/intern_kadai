@@ -37,6 +37,14 @@ function App() {
   // 表示ロール（デモ切替を優先）。me が null のときは undefined になる
   const effectiveRole: '' | 'student' | 'teacher' | 'admin' | undefined = (viewAsRole || me?.role)
 
+  const roleLabel = (r: '' | 'student' | 'teacher' | 'admin' | undefined) => (
+    r === 'student' ? '生徒' :
+    r === 'teacher' ? '担任' :
+    r === 'admin' ? '管理者' :
+    r === '' ? '自動' : ''
+  )
+  const todayStr = new Date().toISOString().slice(0, 10)
+
   useEffect(() => {
     void fetch(`${API_BASE}/api/auth/me`, { credentials: 'include' })
       .then(async (r) => (r.ok ? r.json() : null))
@@ -122,7 +130,7 @@ function App() {
   return (
     <div style={{ maxWidth: 960, margin: '24px auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3>ようこそ, {me.username} ({effectiveRole})</h3>
+        <h3>ようこそ, {me.username}（{roleLabel(effectiveRole)}）</h3>
         <button onClick={logout}>ログアウト</button>
       </div>
 
@@ -136,10 +144,10 @@ function App() {
               setViewAsRole(e.target.value as '' | 'student' | 'teacher' | 'admin')
             }
           >
-            <option value=''>auto</option>
-            <option value='student'>student</option>
-            <option value='teacher'>teacher</option>
-            <option value='admin'>admin</option>
+            <option value=''>自動</option>
+            <option value='student'>生徒</option>
+            <option value='teacher'>担任</option>
+            <option value='admin'>管理者</option>
           </select>
         </label>
       </div>
@@ -149,20 +157,20 @@ function App() {
           <div>
             <h4>生徒: 今日の提出</h4>
             <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
-              <label>
-                記録対象日（YYYY-MM-DD）
-                <input value={entryDate} onChange={(e) => setEntryDate(e.target.value)} placeholder="2025-10-06" />
+              <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
+                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>記録日：</span>
+                <input value={entryDate} onChange={(e) => setEntryDate(e.target.value)} placeholder={todayStr} />
               </label>
-              <label>
-                体調
+              <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
+                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>体調：</span>
                 <input value={health} onChange={(e) => setHealth(e.target.value)} placeholder="よかった/ふつう/わるい 等" />
               </label>
-              <label>
-                メンタル
+              <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
+                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>精神状態：</span>
                 <input value={mental} onChange={(e) => setMental(e.target.value)} placeholder="元気/ふつう/落ち込み 等" />
               </label>
-              <label>
-                振り返り
+              <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
+                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>振り返り：</span>
                 <textarea value={reflection} onChange={(e) => setReflection(e.target.value)} rows={4} />
               </label>
               <button onClick={async () => {
