@@ -155,7 +155,7 @@ function App() {
       {effectiveRole === 'student' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
-            <h4>生徒: 今日の提出</h4>
+            <h4 style={{ marginBottom: 10 }}>生徒: 今日の提出</h4>
             <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>記録日：</span>
@@ -171,9 +171,9 @@ function App() {
               </label>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>振り返り：</span>
-                <textarea value={reflection} onChange={(e) => setReflection(e.target.value)} rows={4} />
+                <textarea value={reflection} onChange={(e) => setReflection(e.target.value)} rows={4} placeholder="今日の○○の授業では、△△がわかった。" />
               </label>
-              <button onClick={async () => {
+              <button style={{ marginTop: 40 }} onClick={async () => {
                 setLoading(true)
                 setError(null)
                 try {
@@ -204,12 +204,12 @@ function App() {
             </div>
           </div>
           <div>
-            <h4>提出履歴</h4>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <h4 style={{ marginTop: 40}}>提出履歴</h4>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace' }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left' }}>対象日</th>
-                  <th style={{ textAlign: 'left' }}>提出日</th>
+                  <th style={{ textAlign: 'left', textIndent: 'calc(3ch + 10px)', whiteSpace: 'nowrap' }}>対象日</th>
+                  <th style={{ textAlign: 'left', textIndent: 'calc(3ch + 10px)', whiteSpace: 'nowrap' }}>提出日</th>
                   <th style={{ textAlign: 'left' }}>既読</th>
                 </tr>
               </thead>
@@ -232,7 +232,7 @@ function App() {
       {effectiveRole === 'teacher' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
-            <h4>担任: 当日の提出状況</h4>
+            <h4 style={{ marginTop: 30, marginBottom: 10 }}>担任: 当日の提出状況</h4>
             {!tStatus ? (
               <div>読み込み中...</div>
             ) : (
@@ -241,20 +241,20 @@ function App() {
                 <div style={{ marginBottom: 8 }}>
                   合計 {tStatus.total_students} / 提出 {tStatus.submitted} / 未提出 {tStatus.not_submitted}
                 </div>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 30 }}>
                   <thead>
                     <tr>
-                      <th style={{ textAlign: 'left' }}>生徒</th>
-                      <th style={{ textAlign: 'left' }}>提出</th>
-                      <th style={{ textAlign: 'left' }}>既読</th>
+                      <th style={{ textAlign: 'center' }}>生徒</th>
+                      <th style={{ textAlign: 'center' }}>提出</th>
+                      <th style={{ textAlign: 'center' }}>既読</th>
                     </tr>
                   </thead>
                   <tbody>
                     {tStatus.students.map(s => (
                       <tr key={s.id}>
-                        <td>{s.username}</td>
-                        <td>{s.submitted ? '済' : '未'}</td>
-                        <td>{s.is_read ? '済' : '未'}</td>
+                        <td style={{ textAlign: 'center' }}>{s.username}</td>
+                        <td style={{ textAlign: 'center' }}>{s.submitted ? '済' : '未'}</td>
+                        <td style={{ textAlign: 'center' }}>{s.is_read ? '済' : '未'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -262,15 +262,15 @@ function App() {
               </div>
             )}
           </div>
-          <div>
+          <div style={{ marginTop: 30 }}>
             <h4>担任: クラスのエントリ一覧（既読付与）</h4>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
                   <th style={{ textAlign: 'left' }}>ID</th>
-                  <th style={{ textAlign: 'left' }}>対象日</th>
+                  <th style={{ textAlign: 'left', textIndent: 'calc(2ch)', whiteSpace: 'nowrap' }}>対象日</th>
                   <th style={{ textAlign: 'left' }}>既読</th>
-                  <th style={{ textAlign: 'left' }}>操作</th>
+                  <th style={{ textAlign: 'center' }}>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -279,7 +279,7 @@ function App() {
                     <td>{e.id}</td>
                     <td>{e.entry_date}</td>
                     <td>{e.is_read ? '済' : '未'}</td>
-                    <td style={{ display: 'flex', gap: 8 }}>
+                    <td style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
                       {[1,2,3].map(stamp => (
                         <button key={stamp} onClick={async () => {
                           await fetch(`${API_BASE}/api/teacher/entries/${e.id}/read`, {
@@ -308,14 +308,14 @@ function App() {
               </tbody>
             </table>
           </div>
-          <div>
+          <div style={{ marginTop: 30 }}>
             <h4>担任: 直近7日 提出数</h4>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left' }}>日付</th>
-                  <th style={{ textAlign: 'left' }}>提出数</th>
-                  <th style={{ textAlign: 'left' }}>可視化</th>
+                  <th style={{ textAlign: 'center' }}>日付</th>
+                  <th style={{ textAlign: 'center' }}>提出数</th>
+                  <th style={{ textAlign: 'center' }}>可視化</th>
                 </tr>
               </thead>
               <tbody>
