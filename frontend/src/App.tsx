@@ -21,15 +21,29 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [entries, setEntries] = useState<Array<{ id: number; entry_date: string; submit_date: string; is_read: boolean }>>([])
   const [entryDate, setEntryDate] = useState('')
-  const [health, setHealth] = useState('')
-  const [mental, setMental] = useState('')
+  const [healthScore, setHealthScore] = useState(5)
+  const [mentalScore, setMentalScore] = useState(5)
   const [reflection, setReflection] = useState('')
+  const [notice, setNotice] = useState('')
   // demo view switcher (表示ロールを手動切替)
   const [viewAsRole, setViewAsRole] = useState<Me['role'] | ''>('')
   // teacher
   const [tStatus, setTStatus] = useState<null | { date: string; total_students: number; submitted: number; not_submitted: number; students: Array<{ id: number; username: string; submitted: boolean; is_read: boolean }> }>(null)
+  const [tDate, setTDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [tEntries, setTEntries] = useState<Array<{ id: number; user_id: number; entry_date: string; is_read: boolean }>>([])
   const [tWeekly, setTWeekly] = useState<Array<{ date: string; submitted: number }>>([])
+  const [stampSelections, setStampSelections] = useState<Record<number, number>>({})
+  const [viewEntry, setViewEntry] = useState<null | {
+    id: number
+    username?: string
+    entry_date?: string
+    submit_date?: string
+    health_status?: string | null
+    mental_status?: string | null
+    reflection?: string | null
+  }>(null)
+  const [commentDraft, setCommentDraft] = useState('')
+  const [commentMsg, setCommentMsg] = useState<string | null>(null)
   // admin
   const [users, setUsers] = useState<Array<{ id: number; username: string; role: string; grade?: number | null; class_number?: number | null }>>([])
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'student', grade: '', class_number: '' })
@@ -60,7 +74,8 @@ function App() {
         .catch(() => setEntries([]))
     }
     if (effectiveRole === 'teacher') {
-      void fetch(`${API_BASE}/api/teacher/submission-status`, { credentials: 'include' })
+      const url = tDate ? `${API_BASE}/api/teacher/submission-status/${tDate}` : `${API_BASE}/api/teacher/submission-status`
+      void fetch(url, { credentials: 'include' })
         .then(async (r) => (r.ok ? r.json() : null))
         .then(setTStatus)
         .catch(() => setTStatus(null))
@@ -79,7 +94,7 @@ function App() {
         .then(setUsers)
         .catch(() => setUsers([]))
     }
-  }, [effectiveRole])
+  }, [effectiveRole, tDate])
 
   const login = async () => {
     setLoading(true)
@@ -156,6 +171,7 @@ function App() {
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
             <h4 style={{ marginBottom: 10 }}>生徒: 今日の提出</h4>
+            <div style={{ margin: '4px 0 8px', color: '#555' }}>提出期限: 本日16:00</div>
             <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>記録日：</span>
@@ -163,15 +179,30 @@ function App() {
               </label>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>体調：</span>
-                <input value={health} onChange={(e) => setHealth(e.target.value)} placeholder="よかった/ふつう/わるい 等" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <input type="range" min={1} max={10} step={1} value={healthScore} onChange={(e) => setHealthScore(Number(e.target.value))} />
+                  <span style={{ minWidth: 24, textAlign: 'right' }}>{healthScore}</span>
+                </div>
               </label>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>精神状態：</span>
-                <input value={mental} onChange={(e) => setMental(e.target.value)} placeholder="元気/ふつう/落ち込み 等" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <input type="range" min={1} max={10} step={1} value={mentalScore} onChange={(e) => setMentalScore(Number(e.target.value))} />
+                  <span style={{ minWidth: 24, textAlign: 'right' }}>{mentalScore}</span>
+                </div>
               </label>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
-                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>振り返り：</span>
-                <textarea value={reflection} onChange={(e) => setReflection(e.target.value)} rows={4} placeholder="今日の○○の授業では、△△がわかった。" />
+                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>連絡事項：</span>
+                <textarea value={notice} onChange={(e) => setNotice(e.target.value)} rows={3} placeholder="欠席・遅刻・忘れ物・家庭からの連絡、その他体調についてなど" />
+              </label>
+              <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
+                <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <span style={{ display: 'inline-block', transform: 'translateX(-1em)' }}>一日の</span><br/>
+                  <span style={{ display: 'inline-block' }}>振り返り
+                    <span style={{ display: 'inline-block', transform: 'translateY(-0.5em)' }}>：</span>
+                  </span>
+                </span>
+                <textarea value={reflection} onChange={(e) => setReflection(e.target.value)} rows={4} placeholder="例）今日の○○の授業では、△△がわかった。" />
               </label>
               <button style={{ marginTop: 40 }} onClick={async () => {
                 setLoading(true)
@@ -183,14 +214,15 @@ function App() {
                     credentials: 'include',
                     body: JSON.stringify({
                       entry_date: entryDate,
-                      health_status: health || null,
-                      mental_status: mental || null,
+                      health_status: String(healthScore),
+                      mental_status: String(mentalScore),
                       reflection: reflection || null,
+                      notice: notice || null,
                     })
                   })
                   if (!res.ok) throw new Error('提出に失敗しました')
                   // フォームクリア
-                  setHealth(''); setMental(''); setReflection('')
+                  setHealthScore(5); setMentalScore(5); setNotice(''); setReflection('')
                   // 再取得
                   const listRes = await fetch(`${API_BASE}/api/entries`, { credentials: 'include' })
                   if (listRes.ok) setEntries(await listRes.json())
@@ -229,32 +261,127 @@ function App() {
           </div>
         </div>
       )}
+      {viewEntry && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(2px)', WebkitBackdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 9999 }}>
+          <div style={{ background: '#fff', color: '#111', padding: 16, borderRadius: 8, width: 'min(640px, 90vw)', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h4 style={{ margin: 0 }}>提出内容の閲覧</h4>
+              <button onClick={() => setViewEntry(null)}>閉じる</button>
+            </div>
+            <div style={{ display: 'grid', rowGap: 8 }}>
+              <div><strong>生徒</strong>: {viewEntry.username ?? ''}</div>
+              <div><strong>対象日</strong>: {viewEntry.entry_date ?? ''}</div>
+              <div><strong>提出日</strong>: {viewEntry.submit_date ?? ''}</div>
+              <div><strong>体調(1-10)</strong>: {viewEntry.health_status ?? ''}</div>
+              <div><strong>精神状態(1-10)</strong>: {viewEntry.mental_status ?? ''}</div>
+              <div>
+                <strong>振り返り</strong>:
+                <div style={{ whiteSpace: 'pre-wrap', background: '#f3f4f6', padding: 8, borderRadius: 4, marginTop: 4 }}>
+                  {viewEntry.reflection ?? ''}
+                </div>
+              </div>
+              <div style={{ marginTop: 8 }}>
+                <strong>担任コメント</strong>:
+                <div style={{ marginTop: 4 }}>
+                  <textarea rows={3} value={commentDraft} onChange={(e) => setCommentDraft(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  <button onClick={async () => {
+                    setCommentMsg(null)
+                    if (!viewEntry?.id) return
+                    try {
+                      const res = await fetch(`${API_BASE}/api/teacher/entries/${viewEntry.id}/comment`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ comment: commentDraft })
+                      })
+                      if (res.ok) {
+                        setCommentMsg('コメントを送信しました')
+                      } else if (res.status === 404) {
+                        setCommentMsg('コメントAPIは未対応です（サーバ実装が必要）')
+                      } else if (res.status === 401 || res.status === 403) {
+                        setCommentMsg('権限がありません（ログイン/権限を確認）')
+                      } else {
+                        setCommentMsg('送信に失敗しました')
+                      }
+                    } catch {
+                      setCommentMsg('送信に失敗しました')
+                    }
+                  }} disabled={!commentDraft.trim()}>送信</button>
+                  {commentMsg && <span style={{ color: '#111' }}>{commentMsg}</span>}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {effectiveRole === 'teacher' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
             <h4 style={{ marginTop: 30, marginBottom: 10 }}>担任: 当日の提出状況</h4>
+            <div style={{ margin: '4px 0 8px' }}>
+              <button onClick={() => { setViewEntry({
+                id: 0,
+                username: 'student1',
+                entry_date: tStatus?.date ?? todayStr,
+                submit_date: todayStr,
+                health_status: '7',
+                mental_status: '6',
+                reflection: 'サンプルの振り返りテキストです。ここに生徒の記録内容が表示されます。'
+              }); setCommentDraft(''); setCommentMsg(null); }}>閲覧画面プレビュー</button>
+            </div>
             {!tStatus ? (
               <div>読み込み中...</div>
             ) : (
               <div>
-                <div style={{ marginBottom: 8 }}>対象日: {tStatus.date}</div>
+                <div style={{ marginBottom: 8 }}>
+                  <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                    対象日
+                    <input type="date" value={tDate} onChange={(e) => setTDate(e.target.value)} />
+                  </label>
+                </div>
                 <div style={{ marginBottom: 8 }}>
                   合計 {tStatus.total_students} / 提出 {tStatus.submitted} / 未提出 {tStatus.not_submitted}
                 </div>
                 <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 30 }}>
                   <thead>
                     <tr>
-                      <th style={{ textAlign: 'center' }}>生徒</th>
-                      <th style={{ textAlign: 'center' }}>提出</th>
-                      <th style={{ textAlign: 'center' }}>既読</th>
+                      <th style={{ textAlign: 'center', transform: 'translateX(10px)' }}>生徒</th>
+                      <th style={{ textAlign: 'center', transform: 'translateX(-30px)' }}>提出</th>
+                      <th style={{ textAlign: 'center', transform: 'translateX(-30px)' }}>既読</th>
                     </tr>
                   </thead>
                   <tbody>
                     {tStatus.students.map(s => (
                       <tr key={s.id}>
-                        <td style={{ textAlign: 'center' }}>{s.username}</td>
-                        <td style={{ textAlign: 'center' }}>{s.submitted ? '済' : '未'}</td>
-                        <td style={{ textAlign: 'center' }}>{s.is_read ? '済' : '未'}</td>
+                        <td style={{ textAlign: 'center', transform: 'translateX(10px)' }}>{s.username}</td>
+                        <td style={{ textAlign: 'center', transform: 'translateX(-30px)' }}>
+                          {s.submitted ? (
+                            <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                              <span>済</span>
+                              <button onClick={async () => {
+                                const target = tEntries.find(e => e.user_id === s.id && e.entry_date === tStatus.date)
+                                if (!target) return
+                                const res = await fetch(`${API_BASE}/api/teacher/entries/${target.id}`, { credentials: 'include' })
+                                if (!res.ok) return
+                                const data = await res.json()
+                                setViewEntry({
+                                  id: target.id,
+                                  username: s.username,
+                                  entry_date: data.entry_date ?? data.date ?? tStatus.date,
+                                  submit_date: data.submit_date ?? data.submitted_at ?? undefined,
+                                  health_status: data.health_status ?? null,
+                                  mental_status: data.mental_status ?? null,
+                                  reflection: data.reflection ?? null,
+                                })
+                                setCommentDraft('')
+                                setCommentMsg(null)
+                              }}>閲覧</button>
+                            </div>
+                          ) : '未'}
+                        </td>
+                        <td style={{ textAlign: 'center', transform: 'translateX(-30px)' }}>{s.is_read ? '済' : '未'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -279,26 +406,33 @@ function App() {
                     <td>{e.id}</td>
                     <td>{e.entry_date}</td>
                     <td>{e.is_read ? '済' : '未'}</td>
-                    <td style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-                      {[1,2,3].map(stamp => (
-                        <button key={stamp} onClick={async () => {
+                    <td style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
+                      <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                        <select
+                          value={stampSelections[e.id] ?? 1}
+                          onChange={(ev) => setStampSelections(prev => ({ ...prev, [e.id]: Number(ev.target.value) }))}
+                          disabled={e.is_read}
+                        >
+                          <option value={1}>スタンプ1</option>
+                          <option value={2}>スタンプ2</option>
+                          <option value={3}>スタンプ3</option>
+                        </select>
+                        <button onClick={async () => {
+                          const stamp = stampSelections[e.id] ?? 1
                           await fetch(`${API_BASE}/api/teacher/entries/${e.id}/read`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             credentials: 'include',
                             body: JSON.stringify({ stamp_type: stamp })
                           })
-                          // 再取得
                           const [st, le] = await Promise.all([
                             fetch(`${API_BASE}/api/teacher/submission-status`, { credentials: 'include' }),
                             fetch(`${API_BASE}/api/teacher/entries`, { credentials: 'include' })
                           ])
                           if (st.ok) setTStatus(await st.json())
                           if (le.ok) setTEntries(await le.json())
-                        }} disabled={e.is_read}>
-                          スタンプ{stamp}
-                        </button>
-                      ))}
+                        }} disabled={e.is_read}>付与</button>
+                      </label>
                     </td>
                   </tr>
                 ))}
