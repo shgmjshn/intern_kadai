@@ -13,6 +13,29 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Responsive variables */
+:root {
+  --layout-max-width: 960px;
+  --form-label-col: calc(7em - 30px);
+  --form-gap: 8px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --layout-max-width: 100vw;
+    --form-label-col: 6em;
+    --form-gap: 8px;
+  }
+}
+
+/* Responsive container that allows horizontal scroll on narrow screens */
+.app-container {
+  max-width: var(--layout-max-width);
+  margin: 24px auto;
+  padding: 0 12px;
+  overflow-x: auto;
+}
+
 a {
   font-weight: 500;
   color: #646cff;

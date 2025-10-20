@@ -20,11 +20,13 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [entries, setEntries] = useState<Array<{ id: number; entry_date: string; submit_date: string; is_read: boolean }>>([])
-  const [entryDate, setEntryDate] = useState('')
+  const [entryDate, setEntryDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [healthScore, setHealthScore] = useState(5)
   const [mentalScore, setMentalScore] = useState(5)
   const [reflection, setReflection] = useState('')
   const [notice, setNotice] = useState('')
+  const [sHistDate, setSHistDate] = useState('')
+  const [sHistAppliedDate, setSHistAppliedDate] = useState('')
   // demo view switcher (表示ロールを手動切替)
   const [viewAsRole, setViewAsRole] = useState<Me['role'] | ''>('')
   // teacher
@@ -41,12 +43,16 @@ function App() {
     health_status?: string | null
     mental_status?: string | null
     reflection?: string | null
+    comments?: Array<{ comment: string; created_at: string; teacher_name?: string | null }>
   }>(null)
   const [commentDraft, setCommentDraft] = useState('')
   const [commentMsg, setCommentMsg] = useState<string | null>(null)
   // admin
   const [users, setUsers] = useState<Array<{ id: number; username: string; role: string; grade?: number | null; class_number?: number | null }>>([])
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'student', grade: '', class_number: '' })
+  const [adminRoleFilter, setAdminRoleFilter] = useState<'all'|'student'|'teacher'|'admin'>('all')
+  const [adminGradeFilter, setAdminGradeFilter] = useState<string>('')
+  const [adminClassFilter, setAdminClassFilter] = useState<string>('')
 
   // 表示ロール（デモ切替を優先）。me が null のときは undefined になる
   const effectiveRole: '' | 'student' | 'teacher' | 'admin' | undefined = (viewAsRole || me?.role)
@@ -79,7 +85,8 @@ function App() {
         .then(async (r) => (r.ok ? r.json() : null))
         .then(setTStatus)
         .catch(() => setTStatus(null))
-      void fetch(`${API_BASE}/api/teacher/entries`, { credentials: 'include' })
+      // 既読付与一覧（初期ロードも対象日で取得）
+      void fetch(`${API_BASE}/api/teacher/entries?date=${tDate}`, { credentials: 'include' })
         .then(async (r) => (r.ok ? r.json() : []))
         .then(setTEntries)
         .catch(() => setTEntries([]))
@@ -89,12 +96,17 @@ function App() {
         .catch(() => setTWeekly([]))
     }
     if (effectiveRole === 'admin') {
-      void fetch(`${API_BASE}/api/admin/users`, { credentials: 'include' })
-        .then(async (r) => (r.ok ? r.json() : []))
-        .then(setUsers)
-        .catch(() => setUsers([]))
+      const shouldLoad = adminRoleFilter !== 'all' || !!adminGradeFilter || !!adminClassFilter
+      if (!shouldLoad) {
+        setUsers([])
+      } else {
+        void fetch(`${API_BASE}/api/admin/users`, { credentials: 'include' })
+          .then(async (r) => (r.ok ? r.json() : []))
+          .then(setUsers)
+          .catch(() => setUsers([]))
+      }
     }
-  }, [effectiveRole, tDate])
+  }, [effectiveRole, tDate, adminRoleFilter, adminGradeFilter, adminClassFilter])
 
   const login = async () => {
     setLoading(true)
@@ -143,7 +155,7 @@ function App() {
   }
 
   return (
-    <div style={{ maxWidth: 960, margin: '24px auto' }}>
+    <div className="app-container">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h3>ようこそ, {me.username}（{roleLabel(effectiveRole)}）</h3>
         <button onClick={logout}>ログアウト</button>
@@ -171,11 +183,11 @@ function App() {
         <div style={{ display: 'grid', gap: 16 }}>
           <div>
             <h4 style={{ marginBottom: 10 }}>生徒: 今日の提出</h4>
-            <div style={{ margin: '4px 0 8px', color: '#555' }}>提出期限: 本日16:00</div>
+            <div style={{ margin: '4px 0 8px', color: '#555' }}>提出期限: 明日9:00</div>
             <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>記録日：</span>
-                <input value={entryDate} onChange={(e) => setEntryDate(e.target.value)} placeholder={todayStr} />
+                <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} style={{ width: 'calc(100% - 100px)' }} />
               </label>
               <label style={{ display: 'grid', gridTemplateColumns: 'calc(7em - 30px) 1fr', alignItems: 'center', columnGap: 8 }}>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>体調：</span>
@@ -237,6 +249,13 @@ function App() {
           </div>
           <div>
             <h4 style={{ marginTop: 40}}>提出履歴</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0 12px' }}>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                対象日
+                <input type="date" value={sHistDate} onChange={(e) => setSHistDate(e.target.value)} />
+              </label>
+              <button onClick={() => setSHistAppliedDate(sHistDate)}>表示</button>
+            </div>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace' }}>
               <thead>
                 <tr>
@@ -246,15 +265,38 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {entries.map(e => (
+                {(sHistAppliedDate ? entries.filter(e => e.entry_date === sHistAppliedDate) : []).map(e => (
                   <tr key={e.id}>
                     <td>{e.entry_date}</td>
                     <td>{e.submit_date}</td>
-                    <td>{e.is_read ? '済' : '未'}</td>
+                    <td>
+                      {e.is_read ? (
+                        <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                          <span>済</span>
+                          <button onClick={async () => {
+                            const res = await fetch(`${API_BASE}/api/entries/${e.id}`, { credentials: 'include' })
+                            if (!res.ok) return
+                            const data = await res.json()
+                            setViewEntry({
+                              id: e.id,
+                              username: me?.username,
+                              entry_date: data.entry_date,
+                              submit_date: data.submit_date,
+                              health_status: data.health_status,
+                              mental_status: data.mental_status,
+                              reflection: data.reflection,
+                              comments: data.comments ?? []
+                            })
+                            setCommentDraft('')
+                            setCommentMsg(null)
+                          }}>閲覧</button>
+                        </div>
+                      ) : '未'}
+                    </td>
                   </tr>
                 ))}
-                {entries.length === 0 && (
-                  <tr><td colSpan={3}>提出履歴はまだありません</td></tr>
+                {(sHistAppliedDate ? entries.filter(e => e.entry_date === sHistAppliedDate) : []).length === 0 && (
+                  <tr><td colSpan={3}>{sHistAppliedDate ? '該当する履歴はありません' : '日付を選択してください'}</td></tr>
                 )}
               </tbody>
             </table>
@@ -282,35 +324,57 @@ function App() {
               </div>
               <div style={{ marginTop: 8 }}>
                 <strong>担任コメント</strong>:
-                <div style={{ marginTop: 4 }}>
-                  <textarea rows={3} value={commentDraft} onChange={(e) => setCommentDraft(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+                {/* コメント一覧（読み取り専用） */}
+                <div style={{ marginTop: 6, display: 'grid', gap: 6 }}>
+                  {(viewEntry?.comments && viewEntry.comments.length > 0) ? (
+                    viewEntry.comments.map((c, idx) => (
+                      <div key={idx} style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 4, padding: 8 }}>
+                        <div style={{ fontSize: 12, color: '#374151', marginBottom: 4 }}>
+                          {(c.teacher_name ?? '担任')} / {new Date(c.created_at).toLocaleString()}
+                        </div>
+                        <div style={{ whiteSpace: 'pre-wrap' }}>{c.comment}</div>
+                      </div>
+                    ))
+                  ) : (
+                    <div style={{ color: '#6b7280', fontSize: 13 }}>担任コメントはまだありません</div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-                  <button onClick={async () => {
-                    setCommentMsg(null)
-                    if (!viewEntry?.id) return
-                    try {
-                      const res = await fetch(`${API_BASE}/api/teacher/entries/${viewEntry.id}/comment`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        credentials: 'include',
-                        body: JSON.stringify({ comment: commentDraft })
-                      })
-                      if (res.ok) {
-                        setCommentMsg('コメントを送信しました')
-                      } else if (res.status === 404) {
-                        setCommentMsg('コメントAPIは未対応です（サーバ実装が必要）')
-                      } else if (res.status === 401 || res.status === 403) {
-                        setCommentMsg('権限がありません（ログイン/権限を確認）')
-                      } else {
-                        setCommentMsg('送信に失敗しました')
-                      }
-                    } catch {
-                      setCommentMsg('送信に失敗しました')
-                    }
-                  }} disabled={!commentDraft.trim()}>送信</button>
-                  {commentMsg && <span style={{ color: '#111' }}>{commentMsg}</span>}
-                </div>
+                {/* 教師のみコメント入力可 */}
+                {effectiveRole === 'teacher' && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ marginTop: 4 }}>
+                      <textarea rows={3} value={commentDraft} onChange={(e) => setCommentDraft(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                      <button onClick={async () => {
+                        setCommentMsg(null)
+                        if (!viewEntry?.id) return
+                        try {
+                          const res = await fetch(`${API_BASE}/api/teacher/entries/${viewEntry.id}/comment`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify({ comment: commentDraft })
+                          })
+                          if (res.ok) {
+                            // 成功時は自動でモーダルを閉じ、入力をクリア
+                            setCommentDraft('')
+                            setViewEntry(null)
+                          } else if (res.status === 404) {
+                            setCommentMsg('コメントAPIは未対応です（サーバ実装が必要）')
+                          } else if (res.status === 401 || res.status === 403) {
+                            setCommentMsg('権限がありません（ログイン/権限を確認）')
+                          } else {
+                            setCommentMsg('送信に失敗しました')
+                          }
+                        } catch {
+                          setCommentMsg('送信に失敗しました')
+                        }
+                      }} disabled={!commentDraft.trim()}>送信</button>
+                      {commentMsg && <span style={{ color: '#111' }}>{commentMsg}</span>}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -365,7 +429,7 @@ function App() {
                                 if (!target) return
                                 const res = await fetch(`${API_BASE}/api/teacher/entries/${target.id}`, { credentials: 'include' })
                                 if (!res.ok) return
-                                const data = await res.json()
+                          const data = await res.json()
                                 setViewEntry({
                                   id: target.id,
                                   username: s.username,
@@ -373,7 +437,8 @@ function App() {
                                   submit_date: data.submit_date ?? data.submitted_at ?? undefined,
                                   health_status: data.health_status ?? null,
                                   mental_status: data.mental_status ?? null,
-                                  reflection: data.reflection ?? null,
+                            reflection: data.reflection ?? null,
+                            comments: data.comments ?? []
                                 })
                                 setCommentDraft('')
                                 setCommentMsg(null)
@@ -391,6 +456,19 @@ function App() {
           </div>
           <div style={{ marginTop: 30 }}>
             <h4>担任: クラスのエントリ一覧（既読付与）</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0 12px' }}>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                対象日
+                <input type="date" value={tDate} onChange={(e) => setTDate(e.target.value)} />
+              </label>
+              <button onClick={async () => {
+                const qs = new URLSearchParams()
+                if (tDate) qs.set('date', tDate)
+                const url = `${API_BASE}/api/teacher/entries${qs.toString() ? `?${qs.toString()}` : ''}`
+                const r = await fetch(url, { credentials: 'include' })
+                if (r.ok) setTEntries(await r.json())
+              }}>表示</button>
+            </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
@@ -509,6 +587,35 @@ function App() {
           </div>
           <div>
             <h4>ユーザー一覧/更新</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0 12px' }}>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                ロール
+                <select value={adminRoleFilter} onChange={(e) => setAdminRoleFilter(e.target.value as 'all'|'student'|'teacher'|'admin')}>
+                  <option value="all">すべて</option>
+                  <option value="admin">admin</option>
+                  <option value="teacher">teacher</option>
+                  <option value="student">student</option>
+                </select>
+              </label>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                学年
+                <select value={adminGradeFilter} onChange={(e) => setAdminGradeFilter(e.target.value)}>
+                  <option value="">未選択</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                </select>
+              </label>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                クラス
+                <select value={adminClassFilter} onChange={(e) => setAdminClassFilter(e.target.value)}>
+                  <option value="">未選択</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                </select>
+              </label>
+            </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
@@ -516,7 +623,37 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {users.map(u => (
+                {([...users]
+                  // 絞り込み
+                  .filter(u => {
+                    if (adminRoleFilter !== 'all' && u.role !== adminRoleFilter) return false
+                    if (adminRoleFilter === 'student') {
+                      if (adminGradeFilter && String(u.grade ?? '') !== adminGradeFilter) return false
+                      if (adminClassFilter && String(u.class_number ?? '') !== adminClassFilter) return false
+                    }
+                    if (adminGradeFilter && u.role === 'student' && String(u.grade ?? '') !== adminGradeFilter) return false
+                    if (adminClassFilter && u.role === 'student' && String(u.class_number ?? '') !== adminClassFilter) return false
+                    return true
+                  })
+                  // ソート
+                  .sort((a, b) => {
+                  const rank = (r: string) => (r === 'admin' ? 0 : r === 'teacher' ? 1 : r === 'student' ? 2 : 9)
+                  const ar = rank(a.role)
+                  const br = rank(b.role)
+                  if (ar !== br) return ar - br
+                  // 学生同士は 学年→クラス→ユーザー名
+                  if (a.role === 'student' && b.role === 'student') {
+                    const ag = a.grade ?? 9999
+                    const bg = b.grade ?? 9999
+                    if (ag !== bg) return ag - bg
+                    const ac = a.class_number ?? 9999
+                    const bc = b.class_number ?? 9999
+                    if (ac !== bc) return ac - bc
+                    return (a.username || '').localeCompare(b.username || '')
+                  }
+                  // それ以外はユーザー名で
+                  return (a.username || '').localeCompare(b.username || '')
+                })).map(u => (
                   <tr key={u.id}>
                     <td>{u.id}</td>
                     <td>{u.username}</td>

@@ -24,6 +24,7 @@ pub struct EntryRes {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/entries", post(create).get(list_my))
+        .route("/api/entries/:id", get(get_my_entry))
 }
 
 async fn create(session: Session, State(state): State<AppState>, Json(req): Json<CreateEntryReq>) -> Result<Json<EntryRes>, StatusCode> {
@@ -133,6 +134,102 @@ async fn list_my(session: Session, State(state): State<AppState>) -> Result<Json
         is_read: row.try_get("is_read").unwrap(),
     }).collect();
     Ok(Json(list))
+}
+
+#[derive(Serialize)]
+struct CommentItem {
+    comment: String,
+    created_at: String,
+    teacher_name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct EntryDetailStudent {
+    id: i32,
+    entry_date: String,
+    submit_date: String,
+    is_read: bool,
+    health_status: Option<String>,
+    mental_status: Option<String>,
+    reflection: Option<String>,
+    comments: Vec<CommentItem>,
+}
+
+async fn get_my_entry(
+    session: Session,
+    State(state): State<AppState>,
+    axum::extract::Path(entry_id): axum::extract::Path<i64>,
+) -> Result<Json<EntryDetailStudent>, StatusCode> {
+    let auth_disabled = std::env::var("AUTH_DISABLED").ok().as_deref() == Some("true");
+    let user_id: i32 = match (session.get::<i32>("user_id").await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?, auth_disabled) {
+        (Some(id), _) => id,
+        (None, true) => {
+            let row = sqlx::query("SELECT id FROM users WHERE role='student' ORDER BY id LIMIT 1")
+                .fetch_one(&state.db).await.map_err(|_| StatusCode::UNAUTHORIZED)?;
+            row.try_get("id").unwrap()
+        }
+        (None, false) => return Err(StatusCode::UNAUTHORIZED),
+    };
+
+    // 自分のエントリかつ既読済みのみ閲覧可
+    let row_opt = sqlx::query(
+        r#"
+        SELECT id, user_id, entry_date, submit_date::date AS submit_date, is_read, health_status, mental_status, reflection
+        FROM entries
+        WHERE id = $1 AND user_id = $2 AND is_read = TRUE
+        "#
+    )
+    .bind(entry_id)
+    .bind(user_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let Some(row) = row_opt else { return Err(StatusCode::NOT_FOUND); };
+
+    let entry_id_i32: i32 = row.try_get::<i32, _>("id").unwrap();
+
+    // コメント一覧（新しい順）: テーブル未作成などのケースは空配列で返す
+    let comments: Vec<CommentItem> = match sqlx::query(
+        r#"
+        SELECT c.comment, c.created_at::text AS created_at, u.username AS teacher_name
+        FROM teacher_comments c
+        JOIN users u ON u.id = c.teacher_id
+        WHERE c.entry_id = $1
+        ORDER BY c.created_at DESC
+        "#
+    )
+    .bind(entry_id_i32)
+    .fetch_all(&state.db)
+    .await {
+        Ok(rows) => rows.into_iter().map(|r| CommentItem {
+            comment: r.try_get::<String, _>("comment").unwrap_or_default(),
+            created_at: r.try_get::<String, _>("created_at").unwrap_or_default(),
+            teacher_name: r.try_get::<Option<String>, _>("teacher_name").unwrap_or(None),
+        }).collect(),
+        Err(_) => Vec::new(),
+    };
+
+    let entry_date_str = row
+        .try_get::<chrono::NaiveDate, _>("entry_date")
+        .map(|d| d.to_string())
+        .unwrap_or_else(|_| chrono::Utc::now().date_naive().to_string());
+    let submit_date_str = row
+        .try_get::<chrono::NaiveDate, _>("submit_date")
+        .map(|d| d.to_string())
+        .unwrap_or_else(|_| entry_date_str.clone());
+
+    let detail = EntryDetailStudent {
+        id: entry_id_i32,
+        entry_date: entry_date_str,
+        submit_date: submit_date_str,
+        is_read: row.try_get::<bool, _>("is_read").unwrap_or(false),
+        health_status: row.try_get::<Option<String>, _>("health_status").unwrap_or(None),
+        mental_status: row.try_get::<Option<String>, _>("mental_status").unwrap_or(None),
+        reflection: row.try_get::<Option<String>, _>("reflection").unwrap_or(None),
+        comments,
+    };
+
+    Ok(Json(detail))
 }
 
 

@@ -1,4 +1,4 @@
-use axum::{extract::State, http::StatusCode, routing::{get, post, put}, Json, Router};
+use axum::{extract::State, http::StatusCode, routing::{get, put}, Json, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tower_sessions::Session;
