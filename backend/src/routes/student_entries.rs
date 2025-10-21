@@ -152,6 +152,7 @@ struct EntryDetailStudent {
     health_status: Option<String>,
     mental_status: Option<String>,
     reflection: Option<String>,
+    stamp_type: Option<i32>,
     comments: Vec<CommentItem>,
 }
 
@@ -226,6 +227,24 @@ async fn get_my_entry(
         health_status: row.try_get::<Option<String>, _>("health_status").unwrap_or(None),
         mental_status: row.try_get::<Option<String>, _>("mental_status").unwrap_or(None),
         reflection: row.try_get::<Option<String>, _>("reflection").unwrap_or(None),
+        stamp_type: {
+            // 最新のスタンプ種別（無ければ None）
+            match sqlx::query_scalar::<_, Option<i32>>(
+                r#"
+                SELECT rr.stamp_type
+                FROM read_receipts rr
+                WHERE rr.entry_id = $1
+                ORDER BY rr.created_at DESC, rr.id DESC
+                LIMIT 1
+                "#
+            )
+            .bind(entry_id_i32)
+            .fetch_one(&state.db)
+            .await {
+                Ok(v) => v,
+                Err(_) => None,
+            }
+        },
         comments,
     };
 

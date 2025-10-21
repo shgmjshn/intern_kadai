@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import './App.css'
+import stampGood from './assets/インターン　スタンプ　よかった.png'
+import stampNormal from './assets/インターン　いいねスタンプ　通常通り.png'
+import stampConcern from './assets/インターン　いいねスタンプ　大丈夫？.png'
 
 type Me = {
   id: number
@@ -43,6 +46,7 @@ function App() {
     health_status?: string | null
     mental_status?: string | null
     reflection?: string | null
+    stamp_type?: number | null
     comments?: Array<{ comment: string; created_at: string; teacher_name?: string | null }>
   }>(null)
   const [commentDraft, setCommentDraft] = useState('')
@@ -64,6 +68,7 @@ function App() {
     r === '' ? '自動' : ''
   )
   const todayStr = new Date().toISOString().slice(0, 10)
+  const stampImages: Record<number, string> = { 1: stampGood, 2: stampNormal, 3: stampConcern }
 
   useEffect(() => {
     void fetch(`${API_BASE}/api/auth/me`, { credentials: 'include' })
@@ -285,6 +290,7 @@ function App() {
                               health_status: data.health_status,
                               mental_status: data.mental_status,
                               reflection: data.reflection,
+                              stamp_type: data.stamp_type ?? null,
                               comments: data.comments ?? []
                             })
                             setCommentDraft('')
@@ -322,6 +328,7 @@ function App() {
                   {viewEntry.reflection ?? ''}
                 </div>
               </div>
+              
               <div style={{ marginTop: 8 }}>
                 <strong>担任コメント</strong>:
                 {/* コメント一覧（読み取り専用） */}
@@ -339,14 +346,27 @@ function App() {
                     <div style={{ color: '#6b7280', fontSize: 13 }}>担任コメントはまだありません</div>
                   )}
                 </div>
-                {/* 教師のみコメント入力可 */}
+                {/* 学生など: スタンプ枠（右寄せ表示） */}
+                {effectiveRole !== 'teacher' && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                    <div style={{ width: 120, height: 80, border: '2px solid #e5e7eb', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}>
+                      {viewEntry?.stamp_type ? (
+                        <img src={stampImages[viewEntry.stamp_type]} alt={`スタンプ${viewEntry.stamp_type}`} style={{ maxWidth: '70%', maxHeight: '70%', objectFit: 'contain' }} />
+                      ) : (
+                        <span style={{ color: '#9ca3af' }}>未押印</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {/* 教師のみコメント入力可 + 右側にスタンプ枠 */}
                 {effectiveRole === 'teacher' && (
                   <div style={{ marginTop: 8 }}>
-                    <div style={{ marginTop: 4 }}>
-                      <textarea rows={3} value={commentDraft} onChange={(e) => setCommentDraft(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                      <textarea rows={3} value={commentDraft} onChange={(e) => setCommentDraft(e.target.value)} style={{ flex: 1, width: '100%', boxSizing: 'border-box' }} />
                     </div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-                      <button onClick={async () => {
+                    <div style={{ display: 'flex', alignItems: 'center', marginTop: 8, justifyContent: 'space-between', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button onClick={async () => {
                         setCommentMsg(null)
                         if (!viewEntry?.id) return
                         try {
@@ -370,8 +390,16 @@ function App() {
                         } catch {
                           setCommentMsg('送信に失敗しました')
                         }
-                      }} disabled={!commentDraft.trim()}>送信</button>
-                      {commentMsg && <span style={{ color: '#111' }}>{commentMsg}</span>}
+                        }} disabled={!commentDraft.trim()}>送信</button>
+                        {commentMsg && <span style={{ color: '#111' }}>{commentMsg}</span>}
+                      </div>
+                      <div style={{ width: 120, height: 80, border: '2px solid #e5e7eb', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}>
+                        {viewEntry?.stamp_type ? (
+                          <img src={stampImages[viewEntry.stamp_type]} alt={`スタンプ${viewEntry.stamp_type}`} style={{ maxWidth: '70%', maxHeight: '70%', objectFit: 'contain' }} />
+                        ) : (
+                          <span style={{ color: '#9ca3af' }}>未押印</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -438,6 +466,7 @@ function App() {
                                   health_status: data.health_status ?? null,
                                   mental_status: data.mental_status ?? null,
                             reflection: data.reflection ?? null,
+                            stamp_type: data.stamp_type ?? null,
                             comments: data.comments ?? []
                                 })
                                 setCommentDraft('')
@@ -457,11 +486,11 @@ function App() {
           <div style={{ marginTop: 30 }}>
             <h4>担任: クラスのエントリ一覧（既読付与）</h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0 12px' }}>
-              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', transform: 'translateX(50px)' }}>
                 対象日
                 <input type="date" value={tDate} onChange={(e) => setTDate(e.target.value)} />
               </label>
-              <button onClick={async () => {
+              <button style={{ marginLeft: 70 }} onClick={async () => {
                 const qs = new URLSearchParams()
                 if (tDate) qs.set('date', tDate)
                 const url = `${API_BASE}/api/teacher/entries${qs.toString() ? `?${qs.toString()}` : ''}`
@@ -485,16 +514,23 @@ function App() {
                     <td>{e.entry_date}</td>
                     <td>{e.is_read ? '済' : '未'}</td>
                     <td style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center' }}>
-                      <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                        <select
-                          value={stampSelections[e.id] ?? 1}
-                          onChange={(ev) => setStampSelections(prev => ({ ...prev, [e.id]: Number(ev.target.value) }))}
-                          disabled={e.is_read}
-                        >
-                          <option value={1}>スタンプ1</option>
-                          <option value={2}>スタンプ2</option>
-                          <option value={3}>スタンプ3</option>
-                        </select>
+                      <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                        {[1,2,3].map((n) => (
+                          <button
+                            key={n}
+                            onClick={() => !e.is_read && setStampSelections(prev => ({ ...prev, [e.id]: n }))}
+                            disabled={e.is_read}
+                            style={{
+                              padding: 4,
+                              borderRadius: 6,
+                              border: (stampSelections[e.id] ?? 1) === n ? '2px solid #2563eb' : '1px solid #e5e7eb',
+                              background: '#fff'
+                            }}
+                            title={`スタンプ${n}`}
+                          >
+                            <img src={stampImages[n]} alt={`スタンプ${n}`} style={{ width: 36, height: 36, objectFit: 'contain' }} />
+                          </button>
+                        ))}
                         <button onClick={async () => {
                           const stamp = stampSelections[e.id] ?? 1
                           await fetch(`${API_BASE}/api/teacher/entries/${e.id}/read`, {
@@ -510,7 +546,7 @@ function App() {
                           if (st.ok) setTStatus(await st.json())
                           if (le.ok) setTEntries(await le.json())
                         }} disabled={e.is_read}>付与</button>
-                      </label>
+                      </div>
                     </td>
                   </tr>
                 ))}

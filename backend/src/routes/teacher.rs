@@ -320,6 +320,7 @@ struct EntryDetail {
     health_status: Option<String>,
     mental_status: Option<String>,
     reflection: Option<String>,
+    stamp_type: Option<i32>,
 }
 
 async fn get_entry(
@@ -351,7 +352,14 @@ async fn get_entry(
     let row_opt = sqlx::query(
         r#"
         SELECT e.id, e.user_id, e.entry_date, e.submit_date::text AS submit_date,
-               e.health_status, e.mental_status, e.reflection
+               e.health_status, e.mental_status, e.reflection,
+               (
+                 SELECT rr.stamp_type
+                 FROM read_receipts rr
+                 WHERE rr.entry_id = e.id
+                 ORDER BY rr.created_at DESC, rr.id DESC
+                 LIMIT 1
+               ) AS stamp_type
         FROM entries e
         JOIN users u ON u.id = e.user_id
         WHERE e.id = $1 AND u.grade = $2 AND u.class_number = $3
@@ -372,6 +380,7 @@ async fn get_entry(
         health_status: r.try_get::<Option<String>, _>("health_status").unwrap_or(None),
         mental_status: r.try_get::<Option<String>, _>("mental_status").unwrap_or(None),
         reflection: r.try_get::<Option<String>, _>("reflection").unwrap_or(None),
+        stamp_type: r.try_get::<Option<i32>, _>("stamp_type").unwrap_or(None),
     };
 
     Ok(Json(detail))
