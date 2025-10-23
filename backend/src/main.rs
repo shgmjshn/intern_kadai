@@ -4,6 +4,7 @@ use tower_sessions::SessionManagerLayer;
 use tower_sessions::cookie::SameSite;
 use tower_sessions_sqlx_store::PostgresStore;
 use sqlx::PgPool;
+use bcrypt::hash;
 
 mod db;
 mod routes;
@@ -26,6 +27,13 @@ async fn main() -> anyhow::Result<()> {
     let pool: PgPool = db::create_pool(&database_url).await?;
 
     let app_state = AppState { db: pool.clone() };
+
+    // デモ用初期データ投入（環境変数 SEED_DEMO=false で無効化）
+    if std::env::var("SEED_DEMO").ok().as_deref() != Some("false") {
+        if let Err(e) = seed_demo_users(&pool).await {
+            tracing::warn!("failed to seed demo users: {}", e);
+        }
+    }
 
     // セッション（PostgreSQL ストア）
     let session_store = PostgresStore::new(pool.clone());
@@ -60,5 +68,44 @@ async fn main() -> anyhow::Result<()> {
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::OPTIONS]);
     let app = app.layer(cors);
     axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn seed_demo_users(pool: &PgPool) -> anyhow::Result<()> {
+    // 管理者
+    ensure_user(pool, "admin1", "newpass", "admin", None, None).await?;
+
+    // 学年1..3 × クラス1..3: 担任1、生徒3
+    for g in 1..=3 {
+        for c in 1..=3 {
+            let t_user = format!("teacher-g{}-c{}", g, c);
+            ensure_user(pool, &t_user, "newpass", "teacher", Some(g), Some(c)).await?;
+            for n in 1..=3 {
+                let s_user = format!("student-g{}-c{}-{}", g, c, n);
+                ensure_user(pool, &s_user, "newpass", "student", Some(g), Some(c)).await?;
+            }
+        }
+    }
+
+    tracing::info!("seeded demo users (admin1, teachers x9, students x27)");
+    Ok(())
+}
+
+async fn ensure_user(pool: &PgPool, username: &str, password: &str, role: &str, grade: Option<i32>, class_number: Option<i32>) -> anyhow::Result<()> {
+    let exists: i64 = sqlx::query_scalar("SELECT COUNT(1) FROM users WHERE username = $1")
+        .bind(username)
+        .fetch_one(pool)
+        .await?;
+    if exists == 0 {
+        let password_hash = hash(password, bcrypt::DEFAULT_COST)?;
+        sqlx::query("INSERT INTO users (username, password_hash, role, grade, class_number) VALUES ($1, $2, $3, $4, $5)")
+            .bind(username)
+            .bind(password_hash)
+            .bind(role)
+            .bind(grade)
+            .bind(class_number)
+            .execute(pool)
+            .await?;
+    }
     Ok(())
 }

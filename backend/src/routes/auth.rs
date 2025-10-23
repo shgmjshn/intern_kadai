@@ -28,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
+        .route("/api/auth/config", get(config))
         .route("/api/auth/signup", post(signup))
         .route("/api/auth/signup_teacher", post(signup_teacher))
         .route("/api/auth/signup_admin", post(signup_admin))
@@ -99,6 +100,14 @@ async fn me(session: Session, State(state): State<AppState>) -> Result<Json<MeRe
         grade: row.try_get("grade").unwrap(),
         class_number: row.try_get("class_number").unwrap(),
     }))
+}
+
+#[derive(Serialize)]
+struct ConfigResponse { auth_disabled: bool }
+
+async fn config() -> Result<Json<ConfigResponse>, StatusCode> {
+    let auth_disabled = std::env::var("AUTH_DISABLED").ok().as_deref() == Some("true");
+    Ok(Json(ConfigResponse { auth_disabled }))
 }
 
 #[derive(Deserialize)]
