@@ -114,7 +114,7 @@ erDiagram
 1.  **リポジトリのクローン**:
     ```bash
     git clone <repository_url>
-    cd my-intern-ploject
+    cd <repository_dir>
     ```
 
 2.  **環境変数の設定**:
@@ -126,7 +126,7 @@ erDiagram
 3.  **Dockerコンテナのビルドと起動**:
     プロジェクトのルートディレクトリで、以下のコマンドを実行します。
     ```bash
-    docker-compose up --build -d
+    docker compose up --build -d
     ```
     これにより、バックエンド、フロントエンド、データベースのコンテナが起動します。
 
@@ -142,7 +142,7 @@ erDiagram
 
 1.  **データベースコンテナに入る**:
     ```bash
-    docker-compose exec -u postgres db bash
+    docker compose exec -u postgres db bash
     ```
 
 2.  **psqlでデータベースに接続**:
@@ -153,6 +153,16 @@ erDiagram
 3.  **SQLファイルの実行**:
     `backend/sql/` にある `001_init.sql` と `002_seed.sql` を実行してテーブル作成と初期データ投入を行います。
     （手動で実行するか、バックエンドアプリケーションの起動時に自動で実行されるように実装する必要があります。）
+    例（実際のファイル配置に合わせてパスを調整してください）:
+    ```bash
+    # コンテナ内でファイルパスが /app/sql にある場合
+    psql -d school_diary -f /app/sql/001_init.sql
+    psql -d school_diary -f /app/sql/002_seed.sql
+
+    # ホスト側のファイルを読み込む場合（ホストで実行 or 入室後にマウントパスを利用）
+    psql -d school_diary < backend/sql/001_init.sql
+    psql -d school_diary < backend/sql/002_seed.sql
+    ```
 
 ### 3.4. Ubuntu 24.04 LTS へのデプロイ手順（必須要件対応）
 
@@ -170,7 +180,7 @@ erDiagram
 2.  リポジトリのクローンと環境変数の設定:
     ```bash
     git clone <repository_url>
-    cd my-intern-ploject
+    cd <repository_dir>
     echo 'DATABASE_URL="postgres://postgres:postgres@db:5432/school_diary"' > backend/.env
     ```
 
@@ -197,6 +207,22 @@ erDiagram
 
 6.  動作確認に必要なID・パスワード（必須）:
     - 本ドキュメント「4. テストアカウント一覧」を参照してください（例: `admin1` / `newpass` など）。
+
+### 3.5. 運用時の基本操作（任意）
+
+以下は運用時に利用頻度の高いコマンド例です。
+
+```bash
+# コンテナの再起動
+docker compose restart
+
+# コンテナの停止/起動
+docker compose stop
+docker compose start
+
+# ログの確認（例: バックエンドサービス名が backend の場合）
+docker compose logs -f backend
+```
 
 ## 4. テストアカウント一覧
 
